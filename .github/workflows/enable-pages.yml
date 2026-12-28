@@ -1,29 +1,21 @@
 name: Enable Pages
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   pages: write
   contents: read
-  actions: read
 jobs:
   enable:
     runs-on: ubuntu-latest
     steps:
       - name: Enable GitHub Pages from main
         run: |
-          curl -sS -X POST \
+          echo "== POST /pages =="
+          curl -sS -w '\nHTTP:%{http_code}\n' -X POST \
             -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
             -H "Accept: application/vnd.github+json" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
             https://api.github.com/repos/${{ github.repository }}/pages \
-            -d '{"source":{"branch":"main","path":"/"}}' || true
-      - name: Request pages build
-        run: |
-          sleep 5
-          curl -sS -X POST \
-            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
-            -H "Accept: application/vnd.github+json" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            https://api.github.com/repos/${{ github.repository }}/pages/builds || true
+            -d '{"source":{"branch":"main","path":"/"}}'
+          echo "== token perms =="
+          curl -sS -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" https://api.github.com/repos/${{ github.repository }}
