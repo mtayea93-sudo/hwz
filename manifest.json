@@ -1,0 +1,17 @@
+{
+  "name": "حضوري — بوابة الموظف",
+  "short_name": "حضوري",
+  "description": "حضور وانصراف ورواتب وطلبات للموظفين",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#12355b",
+  "theme_color": "#12355b",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
