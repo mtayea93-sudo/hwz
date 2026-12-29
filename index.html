@@ -8,6 +8,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <style>
 :root{--y:#ffd32a;--y2:#ffe27a;--navy:#12355b;--navy2:#1d4e89;--bg:#eef1f6;--card:#fff;--txt:#1c2b3a;--mut:#7a8aa0;--green:#2e9e5b;--green2:#e5f6ec;--red:#d84a4a;--red2:#fdeaea;--amber:#e8a13d;--amber2:#fdf3e2;--stroke:#e3e8f0;--shadow:0 6px 22px rgba(18,53,91,.09)}
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -172,7 +175,7 @@ input,select,textarea{font-family:inherit;font-size:15px}
 <div class="toast" id="toast"></div>
 <script>
 /* ================= حضوري — بوابة الموظف ================= */
-var V='hwz-2026-12-28a';
+var V='hwz-2026-12-29a';
 var LS='hwz_v1', SESS='hwz_sess';
 var DAYS=['الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 var MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -219,12 +222,56 @@ function seed(){
 }
 function load(){try{DB=JSON.parse(localStorage.getItem(LS))}catch(e){DB=null}if(!DB||!DB.emps){DB=seed();save()}}
 function save(){localStorage.setItem(LS,JSON.stringify(DB))}
+/* ================= المزامنة السحابية (نفس نمط htuacc) ================= */
+var CLOUD_KEY='hwz_mt';
+var FIREBASE_CONFIG={apiKey:"AIzaSyAPawpCwihRHOaPjMzhhcsSDa9WAy0Qx-Q",authDomain:"sakrlab2026.firebaseapp.com",databaseURL:"https://sakrlab2026-default-rtdb.firebaseio.com",projectId:"sakrlab2026",storageBucket:"sakrlab2026.firebasestorage.app",messagingSenderId:"583286742537",appId:"1:583286742537:web:fffd6c0cd21a4c1e1b931c"};
+var FB={ready:false,authed:false,connected:false};
+function initWhenReady(){
+  if(FB.ready)return;
+  if(typeof firebase==='undefined'){setTimeout(initWhenReady,1500);return}
+  try{
+    firebase.initializeApp(FIREBASE_CONFIG);FB.db=firebase.database();FB.ready=true;
+    FB.db.ref('.info/connected').on('value',function(sn){FB.connected=!!sn.val();paintSync()});
+    firebase.auth().signInAnonymously().then(function(){FB.authed=true;startSync()}).catch(function(){FB.authed=false;startSync()});
+  }catch(e){FB.ready=false;setTimeout(initWhenReady,3000)}
+}
+function startSync(){
+  if(!FB.ready)return;
+  if(!localStorage.getItem(CLOUD_KEY))localStorage.setItem(CLOUD_KEY,'0');
+  FB.db.ref('hwz/data').on('value',function(sn){
+    var v=sn.val(),mt=parseInt(localStorage.getItem(CLOUD_KEY)||'0');
+    if(v&&typeof v==='object'&&'d' in v&&v.t>mt){
+      localStorage.setItem(LS,JSON.stringify(v.d));
+      localStorage.setItem(CLOUD_KEY,String(v.t));
+      DB=v.d;paintSync();
+      if(sess())render();
+    }else if(!v){pushCloud()}
+  });
+}
+function pushCloud(){
+  if(!FB.ready||!FB.authed)return;
+  var fresh;try{fresh=JSON.parse(localStorage.getItem(LS))}catch(e){fresh=null}
+  var data=fresh||DB,t=Date.now();
+  try{
+    FB.db.ref('hwz/data').set({t:t,d:data}).then(function(){
+      localStorage.setItem(CLOUD_KEY,String(t));paintSync();
+    }).catch(function(){});
+  }catch(e){}
+}
+function touch(){save();pushCloud()}
+function paintSync(){var b=$('#syncb');if(b)b.innerHTML=syncBadge()}
+function syncBadge(){
+  if(!FB.ready)return '<span style="color:rgba(255,255,255,.55)">⚪ محلي — السحابة بتجهز…</span>';
+  if(FB.authed&&FB.connected)return '<span style="color:#8ef0ae">☁️ متصل — كل الأجهزة متزامنة</span>';
+  if(FB.authed)return '<span style="color:#ffe27a">☁️ بيتصل بالسحابة…</span>';
+  return '<span style="color:rgba(255,255,255,.55)">⚪ شغال محلي — هيتزامن أول ما النت يرجع</span>';
+}
 function sess(){try{return JSON.parse(sessionStorage.getItem(SESS))}catch(e){return null}}
 function setSess(s){if(s)sessionStorage.setItem(SESS,JSON.stringify(s));else sessionStorage.removeItem(SESS)}
 function me(){var s=sess();if(!s||!s.empId)return null;return DB.emps.find(function(e){return e.id===s.empId})||null}
 function emp(id){return DB.emps.find(function(e){return e.id===id})}
 function attOf(empId,ds){return (DB.att||{})[empId+'_'+ds]||null}
-function attSet(empId,ds,v){DB.att=DB.att||{};DB.att[empId+'_'+ds]=v;save()}
+function attSet(empId,ds,v){DB.att=DB.att||{};DB.att[empId+'_'+ds]=v;touch()}
 function unreadCount(empId){return DB.notifs.filter(function(n){return (n.empId===null||n.empId===empId)&&!(n.read||{})[empId]}).length}
 /* ---------- إحصائيات ---------- */
 function monthStats(empId,ym){
@@ -335,7 +382,7 @@ function doOwnerLogin(first){
   if(p.length<4){toast('الباسورد لازم 4 حروف على الأقل','err');return}
   if(first){
     if(p!==$('#ow-pass2').value){toast('التأكيد مش مطابق','err');return}
-    DB.settings.ownerPass=hsh(p);save();setSess({owner:true});closeModal();toast('اتحفظ باسورد الإدارة ✅','ok');go('#/admin');return;
+    DB.settings.ownerPass=hsh(p);touch();setSess({owner:true});closeModal();toast('اتحفظ باسورد الإدارة ✅','ok');go('#/admin');return;
   }
   if(hsh(p)!==DB.settings.ownerPass){toast('الباسورد غلط','err');return}
   setSess({owner:true});closeModal();toast('أهلًا بالمالك 👑','ok');go('#/admin');
@@ -357,7 +404,7 @@ function vHome(){
   '<span class="st '+(a.out?(a.out.st==='طبيعي'?'st-ok':'st-warn'):'st-none')+'">'+(a.out?a.out.st:(a.in?'معلق':'لم يسجل'))+'</span></div></div>';
   var c=
   '<div class="hdr"><button class="icon-btn" onclick="toggleDrawer(true)">☰</button>'+
-  '<div class="who"><small>مرحباً،</small><b>'+esc(m.name)+'</b></div>'+
+  '<div class="who"><small>مرحباً،</small><b>'+esc(m.name)+'</b><br><span id="syncb" style="font-size:10.5px;font-weight:800">'+syncBadge()+'</span></div>'+
   '<div class="avatar" onclick="go(\'#/account\')">'+esc(m.name.trim()[0])+'</div></div>'+
   drawer()+
   '<div class="today-card"><div class="tc-top"><div class="tc-date">📅 '+fmtDay(ds)+'</div>'+
@@ -412,7 +459,7 @@ function saveRequest(){
   var type=($('#rq-chips .chip.on')||{}).dataset?$('#rq-chips .chip.on').dataset.t:'أخرى';
   var date=$('#rq-date').value||todayStr(),days=$('#rq-days').value,reason=$('#rq-reason').value.trim();
   DB.reqs.push({id:uid(),empId:m.id,type:type,date:date,days:days,reason:reason,status:'pending',at:Date.now()});
-  save();closeModal();toast('اتبعت طلبك وهيتreview من الإدارة 📤','ok');
+  touch();closeModal();toast('اتبعت طلبك وهيتreview من الإدارة 📤','ok');
   if(location.hash==='#/reqs')render();else go('#/reqs');
 }
 /* ================= قسيمة الدفع ================= */
@@ -508,7 +555,7 @@ function vNotifs(){
   });
   /* تعليم الكل كمقروء */
   list.forEach(function(n){n.read=n.read||{};n.read[m.id]=true});
-  save();
+  touch();
   return layout(c);
 }
 /* ================= الحساب ================= */
@@ -530,14 +577,14 @@ function changePin(){
   var o=$('#ac-old').value,n=$('#ac-new').value;
   if(m.pin!==hsh(o)){toast('الرقم الحالي غلط','err');return}
   if(!/^\d{4,}$/.test(n)){toast('الجديد لازم 4 أرقام على الأقل','err');return}
-  m.pin=hsh(n);save();toast('اتغير الرقم السري ✅','ok');render();
+  m.pin=hsh(n);touch();toast('اتغير الرقم السري ✅','ok');render();
 }
 /* ================= لوحة المالك ================= */
 var ADM_TAB='emps', ADM_MONTH=null;
 function vAdmin(){
   var s=sess();if(!s||!s.owner){location.replace('#/login');return ''}
   var tabs=[['emps','👥 الموظفون'],['att','📍 الحضور'],['reqs','📨 الطلبات'],['push','📢 إشعار عام'],['set','⚙️ إعدادات']];
-  var c='<div class="hdr"><button class="icon-btn" onclick="logout()">➡</button><div class="who"><small>لوحة</small><b>المالك 👑</b></div><div class="avatar" style="background:linear-gradient(145deg,#fff,#ffe9a3);color:var(--navy)">M</div></div>';
+  var c='<div class="hdr"><button class="icon-btn" onclick="logout()">➡</button><div class="who"><small>لوحة</small><b>المالك 👑</b><br><span id="syncb" style="font-size:10.5px;font-weight:800">'+syncBadge()+'</span></div><div class="avatar" style="background:linear-gradient(145deg,#fff,#ffe9a3);color:var(--navy)">M</div></div>';
   c+='<div class="card" style="padding:10px"><div class="seg">'+tabs.map(function(t){return '<button class="'+(ADM_TAB===t[0]?'on':'')+'" onclick="ADM_TAB=\''+t[0]+'\';render()">'+t[1]+'</button>'}).join('')+'</div><div id="adm-body">'+adminBody()+'</div></div>';
   return layout(c);
 }
@@ -586,7 +633,7 @@ function adminBody(){
     '<button class="btn btn-n" onclick="DB.settings.brand=$(\'#st-brand\').value.trim()||\'حضوري\';save();toast(\'اتحفظ ✅\',\'ok\');render()">💾 حفظ الاسم</button>'+
     '<div style="margin-top:14px"><button class="btn btn-g" onclick="exportJSON()">⬇️ تنزيل نسخة احتياطية</button></div>'+
     '<div style="margin-top:8px"><label class="btn btn-line" style="display:block;text-align:center;cursor:pointer">⬆️ استرجاع نسخة<input type="file" hidden onchange="importJSON(this)"></label></div>'+
-    '<div style="margin-top:8px"><button class="btn btn-r" onclick="if(confirm(\'هيمسح كل البيانات ويرجع البيانات التجريبية — متأكد؟\')){localStorage.removeItem(LS);location.reload()}">🗑️ تصفير (رجوع للتجريبي)</button></div>';
+    '<div style="margin-top:8px"><button class="btn btn-r" onclick="if(confirm(\'هيمسح الموظفين والحضور والطلبات نهائيًا — متأكد؟\'))resetDB()">🗑️ مسح كل البيانات والبدء من الصفر</button></div>';
   }
   return '';
 }
@@ -609,10 +656,10 @@ function saveEmp(id){
   if(id){
     var e=emp(id);e.name=name;e.job=job;e.salary=salary;e.shift={name:sh,from:from,to:to};
     var np=$('#em-pin').value;if(np){if(!/^\d{4,}$/.test(np)){toast('الرقم السري 4 أرقام على الأقل','err');return}e.pin=hsh(np)}
-    toast('اتعدل الموظف ✅','ok');
+    touch();toast('اتعدل الموظف ✅','ok');
   }else{
     DB.emps.push({id:uid(),name:name,job:job,salary:salary,pin:DB.settings.pinDefault,shift:{name:sh,from:from,to:to},active:true,createdAt:Date.now()});
-    toast('اتضاف الموظف — الرقم السري الافتراضي 1234','ok');
+    touch();toast('اتضاف الموظف — الرقم السري الافتراضي 1234','ok');
   }
   save();closeModal();render();
 }
@@ -621,13 +668,18 @@ function reqAct(id,ok){
   r.status=ok?'approved':'rejected';
   var e=emp(r.empId);
   DB.notifs.push({id:uid(),empId:r.empId,title:ok?'✅ تم اعتماد طلبك':'❌ تم رفض طلبك',body:'طلب «'+r.type+'» بتاريخ '+fmtDay(r.date)+(ok?' اتعمد.':' اترفض — كلم الإدارة للتفاصيل.'),at:Date.now(),read:{}});
-  save();toast(ok?'اتعمد الطلب':'اترفض الطلب',ok?'ok':'err');render();
+  touch();toast(ok?'اتعمد الطلب':'اترفض الطلب',ok?'ok':'err');render();
 }
 function sendPush(){
   var t=$('#pb-title').value.trim(),b=$('#pb-body').value.trim();
   if(!t){toast('اكتب عنوان الإشعار','err');return}
   DB.notifs.push({id:uid(),empId:null,title:t,body:b||'',at:Date.now(),read:{}});
-  save();toast('اتبعت الإشعار للكل 📢','ok');render();
+  touch();toast('اتبعت الإشعار للكل 📢','ok');render();
+}
+function resetDB(){
+  DB={emps:[],att:{},reqs:[],notifs:[],settings:{ownerPass:DB.settings.ownerPass,brand:DB.settings.brand,pinDefault:DB.settings.pinDefault}};
+  localStorage.setItem(CLOUD_KEY,'0');
+  touch();toast('اتمسحت البيانات — ابدأ أول مرة من جديد','ok');render();
 }
 function exportJSON(){
   var blob=new Blob([JSON.stringify(DB,null,1)],{type:'application/json'});
@@ -637,7 +689,7 @@ function exportJSON(){
 function importJSON(inp){
   var f=inp.files[0];if(!f)return;
   var r=new FileReader();
-  r.onload=function(){try{var d=JSON.parse(r.result);if(!d.emps)throw 0;DB=d;save();toast('اتسترجعت النسخة ✅','ok');render()}catch(e){toast('الملف مش صالح','err')}};
+  r.onload=function(){try{var d=JSON.parse(r.result);if(!d.emps)throw 0;DB=d;touch();toast('اتسترجعت النسخة ✅','ok');render()}catch(e){toast('الملف مش صالح','err')}};
   r.readAsText(f);
 }
 function openModal(html){closeModal();var b=document.createElement('div');b.className='modal-bg';b.innerHTML='<div class="modal" onclick="event.stopPropagation()">'+html+'</div>';b.onclick=function(){closeModal()};document.body.appendChild(b)}
@@ -663,6 +715,7 @@ function render(){
 }
 load();
 render();
+initWhenReady();
 /* ساعات حية */
 setInterval(function(){
   var m=me();if(!m)return;
